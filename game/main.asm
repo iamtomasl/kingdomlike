@@ -2,11 +2,19 @@ default rel
 
 %include "platform.inc"
 
-WINDOW_WIDTH  equ 960
-WINDOW_HEIGHT equ 540
-GROUND_Y      equ 420
-SKY_COLOR     equ 0x1c2a44ff
-GROUND_COLOR  equ 0x2d4a2bff
+WINDOW_WIDTH      equ 960
+WINDOW_HEIGHT     equ 540
+PLATFORM_FLAGS    equ 0
+GROUND_Y          equ 420
+SKY_COLOR         equ 0x1c2a44ff
+GROUND_COLOR      equ 0x2d4a2bff
+
+STEP_NS           equ 16666667
+FRAME_NS          equ 16666667
+MAX_FRAME_TIME_NS equ 250000000
+
+SQUARE_SIZE       equ 40
+SQUARE_COLOR      equ 0xf0d040ff
 
 extern platform_init
 extern platform_shutdown
@@ -15,20 +23,29 @@ extern platform_poll_event
 extern platform_begin_render
 extern platform_end_render
 extern platform_fill_rect
+extern platform_time_ns
+extern platform_sleep_ns
 
 global _start
 
 section .rodata
 window_title: db "kingdomlike", 0
+align 4
+step_seconds: dd 0.016666667
+square_speed: dd 200.0
 
 section .bss
+alignb 8
+previous_time: resq 1
+accumulator:   resq 1
+event:         resb PlatformEvent_size
 alignb 4
-event: resb PlatformEvent_size
+square_x:      resd 1
 
 section .text
 
 ; noreturn void _start(void)
-;   rbx = exit status
+;   rbx = exit status, r12 = frame start time
 _start:
     mov ebx, 1
 
@@ -36,17 +53,21 @@ _start:
     lea rdi, [window_title]
     mov esi, WINDOW_WIDTH
     mov edx, WINDOW_HEIGHT
-    mov ecx, PLATFORM_VSYNC
+    mov ecx, PLATFORM_FLAGS
     call platform_init
     test al, al
     jz .shutdown
+
+    ; u64 platform_time_ns(void)
+    call platform_time_ns
+    mov [previous_time], rax
 
 .frame:
     ; bool platform_poll_event(PlatformEvent *event)
     lea rdi, [event]
     call platform_poll_event
     test al, al
-    jz .render
+    jz .advance
 
     ; quit on window close or Escape
     mov eax, [event + PlatformEvent.type]
@@ -58,12 +79,95 @@ _start:
     je .done
     jmp .frame
 
+.advance:
+    ; u64 platform_time_ns(void)
+    call platform_time_ns
+    mov r12, rax
+
+    ; add the time since the previous frame, capped, to the accumulator
+    mov rcx, rax
+    sub rcx, [previous_time]
+    mov [previous_time], rax
+    mov rdx, MAX_FRAME_TIME_NS
+    cmp rcx, rdx
+    cmova rcx, rdx
+    add [accumulator], rcx
+
+.step:
+    ; run one fixed update for every whole step in the accumulator
+    cmp qword [accumulator], STEP_NS
+    jb .render
+    sub qword [accumulator], STEP_NS
+
+    ; void update(void)
+    call update
+    jmp .step
+
 .render:
     ; bool platform_begin_render(u32 color)
     mov edi, SKY_COLOR
     call platform_begin_render
     test al, al
     jz .shutdown
+
+    ; void render(void)
+    call render
+
+    ; bool platform_end_render(void)
+    call platform_end_render
+    test al, al
+    jz .shutdown
+
+    mov eax, PLATFORM_FLAGS
+    test eax, PLATFORM_VSYNC
+    jnz .frame
+
+    ; without VSync, sleep for the rest of the frame
+    ; u64 platform_time_ns(void)
+    call platform_time_ns
+    sub rax, r12
+    cmp rax, FRAME_NS
+    jae .frame
+
+    ; void platform_sleep_ns(u64 ns)
+    mov edi, FRAME_NS
+    sub rdi, rax
+    call platform_sleep_ns
+    jmp .frame
+
+.done:
+    xor ebx, ebx
+
+.shutdown:
+    ; void platform_shutdown(void)
+    call platform_shutdown
+    
+    ; noreturn void platform_exit(i32 status)
+    mov edi, ebx
+    call platform_exit
+
+; void update(void)
+update:
+    ; advance the square by one step's worth of movement
+    movss xmm0, [square_speed]
+    mulss xmm0, [step_seconds]
+    addss xmm0, [square_x]
+
+    ; wrap around at the right edge of the window
+    mov eax, WINDOW_WIDTH
+    cvtsi2ss xmm1, eax
+    ucomiss xmm0, xmm1
+    jb .store
+    subss xmm0, xmm1
+
+.store:
+    movss [square_x], xmm0
+    ret
+
+; void render(void)
+render:
+    push rbp
+    mov rbp, rsp
 
     ; void platform_fill_rect(float x, float y, float w, float h, u32 color)
     xor eax, eax
@@ -77,21 +181,16 @@ _start:
     mov edi, GROUND_COLOR
     call platform_fill_rect
 
-    ; bool platform_end_render(void)
-    call platform_end_render
-    test al, al
-    jz .shutdown
+    ; void platform_fill_rect(float x, float y, float w, float h, u32 color)
+    movss xmm0, [square_x]
+    mov eax, GROUND_Y - SQUARE_SIZE
+    cvtsi2ss xmm1, eax
+    mov eax, SQUARE_SIZE
+    cvtsi2ss xmm2, eax
+    movaps xmm3, xmm2
+    mov edi, SQUARE_COLOR
+    call platform_fill_rect
 
-    jmp .frame
-
-.done:
-    xor ebx, ebx
-
-.shutdown:
-    ; void platform_shutdown(void)
-    call platform_shutdown
-    
-    ; noreturn void platform_exit(i32 status)
-    mov edi, ebx
-    call platform_exit
+    pop rbp
+    ret
 

@@ -56,6 +56,8 @@ extern SDL_RenderClear
 extern SDL_RenderPresent
 extern SDL_RenderFillRect
 extern SDL_PollEvent
+extern SDL_GetTicksNS
+extern SDL_DelayPrecise
 
 global platform_exit
 global platform_init
@@ -64,6 +66,8 @@ global platform_begin_render
 global platform_end_render
 global platform_poll_event
 global platform_fill_rect
+global platform_time_ns
+global platform_sleep_ns
 
 section .rodata
 error_format:              db "%s failed: %s", 0
@@ -315,6 +319,16 @@ platform_fill_rect:
 
     leave
     ret
+
+; u64 platform_time_ns(void)
+platform_time_ns:
+    ; Uint64 SDL_GetTicksNS(void)
+    jmp SDL_GetTicksNS wrt ..plt
+
+; void platform_sleep_ns(u64 ns)
+platform_sleep_ns:
+    ; void SDL_DelayPrecise(Uint64 ns)
+    jmp SDL_DelayPrecise wrt ..plt
 
 ; bool set_draw_color(u32 color)
 set_draw_color:
