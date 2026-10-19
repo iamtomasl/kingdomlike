@@ -5,6 +5,42 @@ default rel
 SYS_EXIT_GROUP               equ 231
 SDL_INIT_VIDEO               equ 0x00000020
 SDL_LOG_CATEGORY_APPLICATION equ 0
+SDL_EVENT_QUIT               equ 0x100
+SDL_EVENT_KEY_DOWN           equ 0x300
+SDL_EVENT_KEY_UP             equ 0x301
+SDL_EVENT_SIZE               equ 128
+
+; struct SDL_CommonEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; }
+struc SDL_CommonEvent
+    .type:          resd 1
+    .reserved:      resd 1
+    .timestamp:     resq 1
+endstruc
+
+; struct SDL_KeyboardEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; SDL_WindowID windowID;
+;                            SDL_KeyboardID which; SDL_Scancode scancode; SDL_Keycode key;
+;                            SDL_Keymod mod; Uint16 raw; bool down; bool repeat; }
+struc SDL_KeyboardEvent
+    .type:          resd 1
+    .reserved:      resd 1
+    .timestamp:     resq 1
+    .windowID:      resd 1
+    .which:         resd 1
+    .scancode:      resd 1
+    .key:           resd 1
+    .mod:           resw 1
+    .raw:           resw 1
+    .down:          resb 1
+    .repeat:        resb 1
+endstruc
+
+; struct SDL_FRect { float x; float y; float w; float h; }
+struc SDL_FRect
+    .x:             resd 1
+    .y:             resd 1
+    .w:             resd 1
+    .h:             resd 1
+endstruc
 
 extern SDL_Init
 extern SDL_Quit
@@ -18,12 +54,16 @@ extern SDL_SetRenderVSync
 extern SDL_SetRenderDrawColor
 extern SDL_RenderClear
 extern SDL_RenderPresent
+extern SDL_RenderFillRect
+extern SDL_PollEvent
 
 global platform_exit
 global platform_init
 global platform_shutdown
 global platform_begin_render
 global platform_end_render
+global platform_poll_event
+global platform_fill_rect
 
 section .rodata
 error_format:              db "%s failed: %s", 0
@@ -37,8 +77,9 @@ ctx_render_present:        db "SDL_RenderPresent", 0
 
 section .bss
 alignb 8
-window:   resq 1
-renderer: resq 1
+window:    resq 1
+renderer:  resq 1
+sdl_event: resb SDL_EVENT_SIZE
 
 section .text
 
@@ -197,6 +238,82 @@ platform_end_render:
     call log_sdl_error
     xor eax, eax
     pop rbp
+    ret
+
+; bool platform_poll_event(PlatformEvent *event)
+;   rbx = event
+platform_poll_event:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 8
+
+    mov rbx, rdi
+
+.poll:
+    ; bool SDL_PollEvent(SDL_Event *event)
+    lea rdi, [sdl_event]
+    call SDL_PollEvent wrt ..plt
+    test al, al
+    jz .exit
+
+    mov eax, [sdl_event + SDL_CommonEvent.type]
+    cmp eax, SDL_EVENT_QUIT
+    je .quit
+    mov ecx, PLATFORM_EVENT_KEY_DOWN
+    cmp eax, SDL_EVENT_KEY_DOWN
+    je .key
+    mov ecx, PLATFORM_EVENT_KEY_UP
+    cmp eax, SDL_EVENT_KEY_UP
+    je .key
+    jmp .poll
+
+.quit:
+    mov dword [rbx + PlatformEvent.type], PLATFORM_EVENT_QUIT
+    mov dword [rbx + PlatformEvent.scancode], 0
+    mov dword [rbx + PlatformEvent.key], 0
+    mov dword [rbx + PlatformEvent.repeat], 0
+    jmp .translated
+
+.key:
+    ; copy the key fields of either key event into the platform event
+    mov [rbx + PlatformEvent.type], ecx
+    mov eax, [sdl_event + SDL_KeyboardEvent.scancode]
+    mov [rbx + PlatformEvent.scancode], eax
+    mov eax, [sdl_event + SDL_KeyboardEvent.key]
+    mov [rbx + PlatformEvent.key], eax
+    movzx eax, byte [sdl_event + SDL_KeyboardEvent.repeat]
+    mov [rbx + PlatformEvent.repeat], al
+
+.translated:
+    mov eax, 1
+
+.exit:
+    add rsp, 8
+    pop rbx
+    pop rbp
+    ret
+
+; void platform_fill_rect(float x, float y, float w, float h, u32 color)
+platform_fill_rect:
+    push rbp
+    mov rbp, rsp
+    sub rsp, SDL_FRect_size
+
+    movss [rsp + SDL_FRect.x], xmm0
+    movss [rsp + SDL_FRect.y], xmm1
+    movss [rsp + SDL_FRect.w], xmm2
+    movss [rsp + SDL_FRect.h], xmm3
+
+    ; bool set_draw_color(u32 color)
+    call set_draw_color
+
+    ; bool SDL_RenderFillRect(SDL_Renderer *renderer, const SDL_FRect *rect)
+    mov rdi, [renderer]
+    mov rsi, rsp
+    call SDL_RenderFillRect wrt ..plt
+
+    leave
     ret
 
 ; bool set_draw_color(u32 color)
