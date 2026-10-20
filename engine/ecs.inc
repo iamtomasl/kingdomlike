@@ -5,8 +5,11 @@ ECS_MAX_ENTITIES    equ 4096
 ECS_INDEX_BITS      equ 12
 ECS_INDEX_MASK      equ (1 << ECS_INDEX_BITS) - 1
 ECS_GENERATION_MASK equ 0xFFFFF
+ECS_MAX_COMPONENTS  equ 64
 
 ENTITY_NULL         equ 0
+
+%define ECS_COMPONENT_MEMORY(size) (ECS_MAX_ENTITIES * (2 + 4 + (size)))
 
 %endif
 

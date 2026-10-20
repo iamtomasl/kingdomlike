@@ -2,15 +2,27 @@ default rel
 
 %include "ecs.inc"
 
+; struct Storage { u16 *sparse; Entity *dense; void *data; u32 size; u32 count; }
+struc Storage
+    .sparse:        resq 1
+    .dense:         resq 1
+    .data:          resq 1
+    .size:          resd 1
+    .count:         resd 1
+endstruc
+
 global ecs_init
 global ecs_create
 global ecs_destroy
 global ecs_valid
+global ecs_register
 
 section .bss
 alignb 8
 arena_base:  resq 1
 arena_size:  resq 1
+arena_used:  resq 1
+storages:    resb ECS_MAX_COMPONENTS * Storage_size
 alignb 4
 free_count:  resd 1
 generations: resd ECS_MAX_ENTITIES
@@ -22,6 +34,13 @@ section .text
 ecs_init:
     mov [arena_base], rdi
     mov [arena_size], rsi
+    mov qword [arena_used], 0
+
+    ; forget every registered component
+    lea rdi, [storages]
+    mov ecx, ECS_MAX_COMPONENTS * Storage_size / 8
+    xor eax, eax
+    rep stosq
 
     ; give every slot generation 1 and fill the free list from the highest slot down
     lea rdx, [generations]
@@ -100,5 +119,46 @@ ecs_valid:
     lea rdx, [generations]
     cmp ecx, [rdx + rax*4]
     sete al
+    ret
+
+; bool ecs_register(u32 component, u32 size)
+ecs_register:
+    cmp edi, ECS_MAX_COMPONENTS
+    jae .fail
+
+    ; find the component's storage and refuse to register it twice
+    mov eax, edi
+    shl eax, 5
+    lea r8, [storages]
+    add r8, rax
+    cmp qword [r8 + Storage.dense], 0
+    jne .fail
+
+    ; bytes needed: a u16 sparse entry, an Entity and the data for every slot
+    mov esi, esi
+    lea rax, [rsi + 6]
+    imul rax, rax, ECS_MAX_ENTITIES
+
+    ; take the three arrays from the arena if they fit
+    mov rcx, [arena_used]
+    lea rdx, [rcx + rax]
+    cmp rdx, [arena_size]
+    ja .fail
+    mov [arena_used], rdx
+    add rcx, [arena_base]
+
+    mov [r8 + Storage.sparse], rcx
+    add rcx, ECS_MAX_ENTITIES * 2
+    mov [r8 + Storage.dense], rcx
+    add rcx, ECS_MAX_ENTITIES * 4
+    mov [r8 + Storage.data], rcx
+    mov [r8 + Storage.size], esi
+    mov dword [r8 + Storage.count], 0
+
+    mov eax, 1
+    ret
+
+.fail:
+    xor eax, eax
     ret
 
