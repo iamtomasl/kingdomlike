@@ -2,6 +2,8 @@ default rel
 
 %include "ecs.inc"
 
+NOT_FOUND equ 0xFFFFFFFF
+
 ; struct Storage { u16 *sparse; Entity *dense; void *data; u32 size; u32 count; }
 struc Storage
     .sparse:        resq 1
@@ -16,6 +18,10 @@ global ecs_create
 global ecs_destroy
 global ecs_valid
 global ecs_register
+global ecs_add
+global ecs_get
+global ecs_has
+global ecs_remove
 
 section .bss
 alignb 8
@@ -83,17 +89,38 @@ ecs_create:
     ret
 
 ; void ecs_destroy(Entity e)
+;   rbx = entity, r12 = component
 ecs_destroy:
-    ; split the handle and reject it unless its generation is current
-    mov eax, edi
-    and eax, ECS_INDEX_MASK
-    mov ecx, edi
-    shr ecx, ECS_INDEX_BITS
-    lea rdx, [generations]
-    cmp ecx, [rdx + rax*4]
-    jne .stale
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
 
+    mov ebx, edi
+
+    ; bool ecs_valid(Entity e)
+    call ecs_valid
+    test al, al
+    jz .exit
+
+    ; remove the entity from every component storage
+    xor r12d, r12d
+
+.component:
+    ; void ecs_remove(Entity e, u32 component)
+    mov edi, ebx
+    mov esi, r12d
+    call ecs_remove
+
+    inc r12d
+    cmp r12d, ECS_MAX_COMPONENTS
+    jb .component
+    
     ; advance the slot's generation, skipping 0 when it wraps around
+    mov eax, ebx
+    and eax, ECS_INDEX_MASK
+    lea rdx, [generations]
+    mov ecx, [rdx + rax*4]
     inc ecx
     and ecx, ECS_GENERATION_MASK
     mov r8d, 1
@@ -107,7 +134,10 @@ ecs_destroy:
     inc ecx
     mov [free_count], ecx
 
-.stale:
+.exit:
+    pop r12
+    pop rbx
+    pop rbp
     ret
 
 ; bool ecs_valid(Entity e)
@@ -159,6 +189,179 @@ ecs_register:
     ret
 
 .fail:
+    xor eax, eax
+    ret
+
+; void *ecs_add(Entity e, u32 component)
+;   rbx = entity, r12 = component
+ecs_add:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+
+    mov ebx, edi
+    mov r12d, esi
+
+    ; bool ecs_valid(Entity e)
+    call ecs_valid
+    test al, al
+    jz .null
+
+    ; Lookup lookup(Entity e, u32 component)
+    mov edi, ebx
+    mov esi, r12d
+    call lookup
+    test rax, rax
+    jz .null
+    cmp edx, NOT_FOUND
+    jne .address
+
+    ; append the entity to the end of the dense array
+    mov edx, [rax + Storage.count]
+    mov r8, [rax + Storage.dense]
+    mov [r8 + rdx*4], ebx
+    mov ecx, ebx
+    and ecx, ECS_INDEX_MASK
+    mov r8, [rax + Storage.sparse]
+    mov [r8 + rcx*2], dx
+    lea ecx, [rdx + 1]
+    mov [rax + Storage.count], ecx
+
+    ; zero the new component's data and return its address
+    mov ecx, [rax + Storage.size]
+    mov r8, rdx
+    imul r8, rcx
+    add r8, [rax + Storage.data]
+    mov rdi, r8
+    xor eax, eax
+    rep stosb
+    mov rax, r8
+    jmp .exit
+
+.address:
+    mov ecx, [rax + Storage.size]
+    imul rdx, rcx
+    add rdx, [rax + Storage.data]
+    mov rax, rdx
+    jmp .exit
+
+.null:
+    xor eax, eax
+
+.exit:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+; void *esc_get(Entity e, u32 component)
+ecs_get:
+    push rbp
+    mov rbp, rsp
+
+    ; Lookup lookup(Entity e, u32 component)
+    call lookup
+    cmp edx, NOT_FOUND
+    je .null
+
+    mov ecx, [rax + Storage.size]
+    imul rdx, rcx
+    add rdx, [rax + Storage.data]
+    mov rax, rdx
+    pop rbp
+    ret
+
+.null:
+    xor eax, eax
+    pop rbp
+    ret
+
+; bool ecs_has(Entity e, u32 component)
+ecs_has:
+    push rbp
+    mov rbp, rsp
+
+    ; Lookup lookup(Entity e, u32 component)
+    call lookup
+    cmp edx, NOT_FOUND
+    setne al
+
+    pop rbp
+    ret
+
+; void ecs_remove(Entity e, u32 component)
+ecs_remove:
+    push rbp
+    mov rbp, rsp
+
+    ; Lookup lookup(Entity e, u32 component)
+    call lookup
+    cmp edx, NOT_FOUND
+    je .exit
+
+    mov ecx, [rax + Storage.count]
+    dec ecx
+    mov [rax + Storage.count], ecx
+    cmp edx, ecx
+    je .exit
+
+    ; move the last entity into the hole and point its sparse entry there
+    mov r8, [rax + Storage.dense]
+    mov r9d, [r8 + rcx*4]
+    mov [r8 + rdx*4], r9d
+    and r9d, ECS_INDEX_MASK
+    mov r8, [rax + Storage.sparse]
+    mov [r8 + r9*2], dx
+
+    ; move the last entity's data into the hole
+    mov r8d, [rax + Storage.size]
+    mov r9, [rax + Storage.data]
+    mov rsi, rcx
+    imul rsi, r8
+    add rsi, r9
+    mov rdi, rdx
+    imul rdi, r8
+    add rdi, r9
+    mov rcx, r8
+    rep movsb
+
+.exit:
+    pop rbp
+    ret
+
+; struct Lookup { Storage *storage; u64 position; }
+; Lookup lookup(Entity e, u32 component)
+lookup:
+    xor eax, eax
+    mov edx, NOT_FOUND
+    cmp esi, ECS_MAX_COMPONENTS
+    jae .exit
+
+    ; find the component's storage, if it is registered
+    mov ecx, esi
+    shl ecx, 5
+    lea rax, [storages]
+    add rax, rcx
+    cmp qword [rax + Storage.dense], 0
+    je .unregistered
+
+    ; follow the entity's sparse entry and confirm that dense holds the same handle
+    mov ecx, edi
+    and ecx, ECS_INDEX_MASK
+    mov r8, [rax + Storage.sparse]
+    movzx ecx, word [r8 + rcx*2]
+    cmp ecx, [rax + Storage.count]
+    jae .exit
+    mov r8, [rax + Storage.dense]
+    cmp [r8 + rcx*4], edi
+    jne .exit
+    mov edx, ecx
+
+.exit:
+    ret
+
+.unregistered:
     xor eax, eax
     ret
 
