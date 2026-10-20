@@ -1,0 +1,12 @@
+%ifndef ECS_INC
+%define ECS_INC
+
+ECS_MAX_ENTITIES    equ 4096
+ECS_INDEX_BITS      equ 12
+ECS_INDEX_MASK      equ (1 << ECS_INDEX_BITS) - 1
+ECS_GENERATION_MASK equ 0xFFFFF
+
+ENTITY_NULL         equ 0
+
+%endif
+

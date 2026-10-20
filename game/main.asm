@@ -25,6 +25,7 @@ extern platform_end_render
 extern platform_fill_rect
 extern platform_time_ns
 extern platform_sleep_ns
+extern ecs_init
 
 global _start
 
@@ -57,6 +58,11 @@ _start:
     call platform_init
     test al, al
     jz .shutdown
+
+    ; void ecs_init(void *memory, u64 size)
+    xor edi, edi
+    xor esi, esi
+    call ecs_init
 
     ; u64 platform_time_ns(void)
     call platform_time_ns
