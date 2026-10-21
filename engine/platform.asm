@@ -58,6 +58,7 @@ extern SDL_RenderClear
 extern SDL_RenderPresent
 extern SDL_RenderFillRect
 extern SDL_PollEvent
+extern SDL_GetKeyboardState
 extern SDL_GetTicksNS
 extern SDL_DelayPrecise
 
@@ -68,6 +69,7 @@ global platform_set_logical_size
 global platform_begin_render
 global platform_end_render
 global platform_poll_event
+global platform_key_down
 global platform_fill_rect
 global platform_time_ns
 global platform_sleep_ns
@@ -87,6 +89,9 @@ section .bss
 alignb 8
 window:    resq 1
 renderer:  resq 1
+key_state: resq 1
+key_count: resd 1
+alignb 8
 sdl_event: resb SDL_EVENT_SIZE
 
 section .text
@@ -138,6 +143,11 @@ platform_init:
     test rax, rax
     jz .fail
     mov [renderer], rax
+
+    ; const bool *SDL_GetKeyboardState(int *numkeys)
+    lea rdi, [key_count]
+    call SDL_GetKeyboardState wrt ..plt
+    mov [key_state], rax
 
     test r15d, PLATFORM_VSYNC
     jz .success
@@ -217,6 +227,8 @@ platform_shutdown:
     mov qword [window], 0
 
 .quit:
+    mov qword [key_state], 0
+    
     ; void SDL_Quit(void)
     call SDL_Quit wrt ..plt
 
@@ -327,6 +339,21 @@ platform_poll_event:
     add rsp, 8
     pop rbx
     pop rbp
+    ret
+
+; bool platform_key_down(u32 scancode)
+platform_key_down:
+    xor eax, eax
+    mov rcx, [key_state]
+    test rcx, rcx
+    jz .exit
+    cmp edi, [key_count]
+    jae .exit
+
+    mov eax, edi
+    movzx eax, byte [rcx + rax]
+
+.exit:
     ret
 
 ; void platform_fill_rect(float x, float y, float w, float h, u32 color)

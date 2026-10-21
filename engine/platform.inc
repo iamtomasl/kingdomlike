@@ -8,7 +8,11 @@ PLATFORM_EVENT_KEY_DOWN equ 2
 PLATFORM_EVENT_KEY_UP   equ 3
 
 ; USB HID keyboard usage IDs
+KEY_A                   equ 4
+KEY_D                   equ 7
 KEY_ESCAPE              equ 41
+KEY_RIGHT               equ 79
+KEY_LEFT                equ 80
 
 ; struct PlatformEvent { u32 type; u32 scancode; u32 key; u8 repeat; u8 padding[3]; }
 struc PlatformEvent

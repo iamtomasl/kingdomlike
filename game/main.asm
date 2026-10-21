@@ -28,6 +28,7 @@ extern platform_end_render
 extern platform_fill_rect
 extern platform_time_ns
 extern platform_sleep_ns
+extern platform_key_down
 extern ecs_init
 
 global _start
@@ -163,21 +164,55 @@ _start:
     call platform_exit
 
 ; void update(void)
+;   rbx = right held, r12 = left held
 update:
-    ; advance the square by one step's worth of movement
-    movss xmm0, [square_speed]
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+
+    ; bool platform_key_down(u32 scancode)
+    mov edi, KEY_D
+    call platform_key_down
+    movzx ebx, al
+    mov edi, KEY_RIGHT
+    call platform_key_down
+    or bl, al
+    
+    ; bool platform_key_down(u32 scancode)
+    mov edi, KEY_A
+    call platform_key_down
+    movzx r12d, al
+    mov edi, KEY_LEFT
+    call platform_key_down
+    or r12b, al
+
+    ; move the square by (right - left) * speed * step
+    sub ebx, r12d
+    cvtsi2ss xmm0, ebx
+    mulss xmm0, [square_speed]
     mulss xmm0, [step_seconds]
     addss xmm0, [square_x]
-
+    
     ; wrap around at the right edge of the window
     mov eax, LOGICAL_WIDTH
     cvtsi2ss xmm1, eax
     ucomiss xmm0, xmm1
-    jb .store
+    jb .left_edge
     subss xmm0, xmm1
+
+.left_edge:
+    xorps xmm2, xmm2
+    ucomiss xmm0, xmm2
+    jae .store
+    addss xmm0, xmm1
 
 .store:
     movss [square_x], xmm0
+
+    pop r12
+    pop rbx
+    pop rbp
     ret
 
 ; void render(void)
