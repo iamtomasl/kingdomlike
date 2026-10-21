@@ -4,8 +4,10 @@ default rel
 
 WINDOW_WIDTH      equ 960
 WINDOW_HEIGHT     equ 540
+LOGICAL_WIDTH     equ 320
+LOGICAL_HEIGHT    equ 180
 PLATFORM_FLAGS    equ 0
-GROUND_Y          equ 420
+GROUND_Y          equ 140
 SKY_COLOR         equ 0x1c2a44ff
 GROUND_COLOR      equ 0x2d4a2bff
 
@@ -13,11 +15,12 @@ STEP_NS           equ 16666667
 FRAME_NS          equ 16666667
 MAX_FRAME_TIME_NS equ 250000000
 
-SQUARE_SIZE       equ 40
+SQUARE_SIZE       equ 12
 SQUARE_COLOR      equ 0xf0d040ff
 
 extern platform_init
 extern platform_shutdown
+extern platform_set_logical_size
 extern platform_exit
 extern platform_poll_event
 extern platform_begin_render
@@ -33,7 +36,7 @@ section .rodata
 window_title: db "kingdomlike", 0
 align 4
 step_seconds: dd 0.016666667
-square_speed: dd 200.0
+square_speed: dd 64.0
 
 section .bss
 alignb 8
@@ -56,6 +59,13 @@ _start:
     mov edx, WINDOW_HEIGHT
     mov ecx, PLATFORM_FLAGS
     call platform_init
+    test al, al
+    jz .shutdown
+
+    ; bool platform_set_logical_size(i32 width, i32 height)
+    mov edi, LOGICAL_WIDTH
+    mov esi, LOGICAL_HEIGHT
+    call platform_set_logical_size
     test al, al
     jz .shutdown
 
@@ -160,7 +170,7 @@ update:
     addss xmm0, [square_x]
 
     ; wrap around at the right edge of the window
-    mov eax, WINDOW_WIDTH
+    mov eax, LOGICAL_WIDTH
     cvtsi2ss xmm1, eax
     ucomiss xmm0, xmm1
     jb .store
@@ -180,9 +190,9 @@ render:
     cvtsi2ss xmm0, eax
     mov eax, GROUND_Y
     cvtsi2ss xmm1, eax
-    mov eax, WINDOW_WIDTH
+    mov eax, LOGICAL_WIDTH
     cvtsi2ss xmm2, eax
-    mov eax, WINDOW_HEIGHT - GROUND_Y
+    mov eax, LOGICAL_HEIGHT - GROUND_Y
     cvtsi2ss xmm3, eax
     mov edi, GROUND_COLOR
     call platform_fill_rect

@@ -2,13 +2,14 @@ default rel
 
 %include "platform.inc"
 
-SYS_EXIT_GROUP               equ 231
-SDL_INIT_VIDEO               equ 0x00000020
-SDL_LOG_CATEGORY_APPLICATION equ 0
-SDL_EVENT_QUIT               equ 0x100
-SDL_EVENT_KEY_DOWN           equ 0x300
-SDL_EVENT_KEY_UP             equ 0x301
-SDL_EVENT_SIZE               equ 128
+SYS_EXIT_GROUP                  equ 231
+SDL_INIT_VIDEO                  equ 0x00000020
+SDL_LOG_CATEGORY_APPLICATION    equ 0
+SDL_LOGICAL_PRESENTATION_INTEGER_SCALE equ 4
+SDL_EVENT_QUIT                  equ 0x100
+SDL_EVENT_KEY_DOWN              equ 0x300
+SDL_EVENT_KEY_UP                equ 0x301
+SDL_EVENT_SIZE                  equ 128
 
 ; struct SDL_CommonEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; }
 struc SDL_CommonEvent
@@ -51,6 +52,7 @@ extern SDL_DestroyWindow
 extern SDL_CreateRenderer
 extern SDL_DestroyRenderer
 extern SDL_SetRenderVSync
+extern SDL_SetRenderLogicalPresentation
 extern SDL_SetRenderDrawColor
 extern SDL_RenderClear
 extern SDL_RenderPresent
@@ -62,6 +64,7 @@ extern SDL_DelayPrecise
 global platform_exit
 global platform_init
 global platform_shutdown
+global platform_set_logical_size
 global platform_begin_render
 global platform_end_render
 global platform_poll_event
@@ -75,6 +78,7 @@ ctx_init:                  db "SDL_Init", 0
 ctx_create_window:         db "SDL_CreateWindow", 0
 ctx_create_renderer:       db "SDL_CreateRenderer", 0
 ctx_set_render_vsync:      db "SDL_SetRenderVSync", 0
+ctx_set_logical:           db "SDL_SetRenderLogicalPresentation", 0
 ctx_set_render_draw_color: db "SDL_SetRenderDrawColor", 0
 ctx_render_clear:          db "SDL_RenderClear", 0
 ctx_render_present:        db "SDL_RenderPresent", 0
@@ -160,6 +164,33 @@ platform_init:
     pop r14
     pop r13
     pop r12
+    pop rbp
+    ret
+
+; bool platform_set_logical_size(i32 width, i32 height)
+platform_set_logical_size:
+    push rbp
+    mov rbp, rsp
+
+    ; bool SDL_SetRenderLogicalPresentation(SDL_Renderer *renderer, int w, int h
+    ;                                       SDL_RendererLogicalPresentation mode)
+    mov edx, esi
+    mov esi, edi
+    mov rdi, [renderer]
+    mov ecx, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+    call SDL_SetRenderLogicalPresentation wrt ..plt
+    lea rdi, [ctx_set_logical]
+    test al, al
+    jz .fail
+
+    mov eax, 1
+    pop rbp
+    ret
+
+.fail:
+    ; void log_sdl_error(const char *context)
+    call log_sdl_error
+    xor eax, eax
     pop rbp
     ret
 
