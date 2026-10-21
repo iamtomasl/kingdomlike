@@ -22,6 +22,8 @@ global ecs_add
 global ecs_get
 global ecs_has
 global ecs_remove
+global ecs_view_init
+global ecs_view_next
 
 section .bss
 alignb 8
@@ -255,7 +257,7 @@ ecs_add:
     pop rbp
     ret
 
-; void *esc_get(Entity e, u32 component)
+; void *ecs_get(Entity e, u32 component)
 ecs_get:
     push rbp
     mov rbp, rsp
@@ -327,6 +329,115 @@ ecs_remove:
     rep movsb
 
 .exit:
+    pop rbp
+    ret
+
+; void ecs_view_init(View *view, const u32 *required, u32 required_count,
+;                    const u32 *excluded, u32 excluded_count)
+ecs_view_init:
+    mov [rdi + View.required], rsi
+    mov [rdi + View.excluded], rcx
+    mov [rdi + View.required_count], edx
+    mov [rdi + View.excluded_count], r8d
+    mov qword [rdi + View.storage], 0
+    mov dword [rdi + View.position], 0
+
+    ; drive the view with the first required component, if it is registered
+    test edx, edx
+    jz .exit
+    mov eax, [rsi]
+    cmp eax, ECS_MAX_COMPONENTS
+    jae .exit
+    shl eax, 5
+    lea rcx, [storages]
+    add rax, rcx
+    cmp qword [rax + Storage.dense], 0
+    je .exit
+
+    mov [rdi + View.storage], rax
+    mov ecx, [rax + Storage.count]
+    mov [rdi + View.position], ecx
+
+.exit:
+    ret
+
+; Entity ecs_view_next(View *view)
+;   rbx = view, r12 = candidate, r13 = component index
+ecs_view_next:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    sub rsp, 8
+
+    mov rbx, rdi
+
+.candidate:
+    ; step backwards, never past the end of the storage if it has shrunk
+    mov rcx, [rbx + View.storage]
+    test rcx, rcx
+    jz .end
+    mov eax, [rbx + View.position]
+    mov edx, [rcx + Storage.count]
+    cmp eax, edx
+    cmova eax, edx
+    test eax, eax
+    jz .end
+    dec eax
+    mov [rbx + View.position], eax
+    mov rcx, [rcx + Storage.dense]
+    mov r12d, [rcx + rax*4]
+
+    ; the candidate must have every other required component
+    mov r13d, 1
+
+.required:
+    cmp r13d, [rbx + View.required_count]
+    jae .excluded_check
+
+    ; bool ecs_has(Entity e, u32 component)
+    mov rcx, [rbx + View.required]
+    mov esi, [rcx + r13*4]
+    mov edi, r12d
+    call ecs_has
+    test al, al
+    jz .candidate
+
+    inc r13d
+    jmp .required
+
+.excluded_check:
+    ; and none of the excluded ones
+    xor r13d, r13d
+
+.excluded:
+    cmp r13d, [rbx + View.excluded_count]
+    jae .found
+
+    ; bool ecs_has(Entity e, u32 component)
+    mov rcx, [rbx + View.excluded]
+    mov esi, [rcx + r13*4]
+    mov edi, r12d
+    call ecs_has
+    test al, al
+    jnz .candidate
+
+    inc r13d
+    jmp .excluded
+
+.found:
+    mov eax, r12d
+    jmp .exit
+
+.end:
+    mov eax, ENTITY_NULL
+
+.exit:
+    add rsp, 8
+    pop r13
+    pop r12
+    pop rbx
     pop rbp
     ret
 
