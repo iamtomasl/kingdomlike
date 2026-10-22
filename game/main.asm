@@ -3,24 +3,20 @@ default rel
 %include "platform.inc"
 %include "ecs.inc"
 %include "components.inc"
+%include "game.inc"
 
-WINDOW_WIDTH      equ 960
-WINDOW_HEIGHT     equ 540
-LOGICAL_WIDTH     equ 320
-LOGICAL_HEIGHT    equ 180
-PLATFORM_FLAGS    equ 0
-GROUND_Y          equ 140
-SKY_COLOR         equ 0x1c2a44ff
-GROUND_COLOR      equ 0x2d4a2bff
+WINDOW_WIDTH        equ 960
+WINDOW_HEIGHT       equ 540
+PLATFORM_FLAGS      equ 0
+SKY_COLOR           equ 0x1c2a44ff
+GROUND_COLOR        equ 0x2d4a2bff
 
-STEP_NS           equ 16666667
-FRAME_NS          equ 16666667
-MAX_FRAME_TIME_NS equ 250000000
+FRAME_NS            equ 16666667
+MAX_FRAME_TIME_NS   equ 250000000
 
-ECS_MEMORY_SIZE   equ ECS_COMPONENT_MEMORY(Position_size) + ECS_COMPONENT_MEMORY(Velocity_size) + ECS_COMPONENT_MEMORY(0) + ECS_COMPONENT_MEMORY(Shape_size)
+ECS_MEMORY_SIZE     equ ECS_COMPONENT_MEMORY(Position_size) + ECS_COMPONENT_MEMORY(Velocity_size) + ECS_COMPONENT_MEMORY(0) + ECS_COMPONENT_MEMORY(Shape_size)
 
-SQUARE_SIZE       equ 12
-SQUARE_COLOR      equ 0xf0d040ff
+MONARCH_START_X_F32 equ __?float32?__(160.0)
 
 extern platform_init
 extern platform_shutdown
@@ -32,10 +28,13 @@ extern platform_end_render
 extern platform_fill_rect
 extern platform_time_ns
 extern platform_sleep_ns
-extern platform_key_down
 extern ecs_init
 extern ecs_register
 extern platform_log_error
+extern spawn_monarch
+extern system_monarch_input
+extern system_movement
+extern system_render
 
 global _start
 
@@ -53,17 +52,12 @@ component_sizes_end:
 times (component_sizes_end - component_sizes) - COMPONENT_COUNT * 4 db 0
 times COMPONENT_COUNT * 4 - (component_sizes_end - component_sizes) db 0
 
-step_seconds: dd 0.016666667
-square_speed: dd 64.0
-
 section .bss
 alignb 8
 ecs_memory:    resb ECS_MEMORY_SIZE
 previous_time: resq 1
 accumulator:   resq 1
 event:         resb PlatformEvent_size
-alignb 4
-square_x:      resd 1
 
 section .text
 
@@ -104,6 +98,10 @@ _start:
     jmp .shutdown
 
 .registered:
+    ; Entity spawn_monarch(f32 x)
+    mov eax, MONARCH_START_X_F32
+    movd xmm0, eax
+    call spawn_monarch
 
     ; u64 platform_time_ns(void)
     call platform_time_ns
@@ -229,54 +227,16 @@ register_components:
     ret
 
 ; void update(void)
-;   rbx = right held, r12 = left held
 update:
     push rbp
     mov rbp, rsp
-    push rbx
-    push r12
 
-    ; bool platform_key_down(u32 scancode)
-    mov edi, KEY_D
-    call platform_key_down
-    movzx ebx, al
-    mov edi, KEY_RIGHT
-    call platform_key_down
-    or bl, al
-    
-    ; bool platform_key_down(u32 scancode)
-    mov edi, KEY_A
-    call platform_key_down
-    movzx r12d, al
-    mov edi, KEY_LEFT
-    call platform_key_down
-    or r12b, al
+    ; void system_monarch_input(void)
+    call system_monarch_input
 
-    ; move the square by (right - left) * speed * step
-    sub ebx, r12d
-    cvtsi2ss xmm0, ebx
-    mulss xmm0, [square_speed]
-    mulss xmm0, [step_seconds]
-    addss xmm0, [square_x]
-    
-    ; wrap around at the right edge of the window
-    mov eax, LOGICAL_WIDTH
-    cvtsi2ss xmm1, eax
-    ucomiss xmm0, xmm1
-    jb .left_edge
-    subss xmm0, xmm1
+    ; void system_movement(void)
+    call system_movement
 
-.left_edge:
-    xorps xmm2, xmm2
-    ucomiss xmm0, xmm2
-    jae .store
-    addss xmm0, xmm1
-
-.store:
-    movss [square_x], xmm0
-
-    pop r12
-    pop rbx
     pop rbp
     ret
 
@@ -297,15 +257,8 @@ render:
     mov edi, GROUND_COLOR
     call platform_fill_rect
 
-    ; void platform_fill_rect(float x, float y, float w, float h, u32 color)
-    movss xmm0, [square_x]
-    mov eax, GROUND_Y - SQUARE_SIZE
-    cvtsi2ss xmm1, eax
-    mov eax, SQUARE_SIZE
-    cvtsi2ss xmm2, eax
-    movaps xmm3, xmm2
-    mov edi, SQUARE_COLOR
-    call platform_fill_rect
+    ; void system_render(void)
+    call system_render
 
     pop rbp
     ret
