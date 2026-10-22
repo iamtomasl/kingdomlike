@@ -71,11 +71,13 @@ global platform_end_render
 global platform_poll_event
 global platform_key_down
 global platform_fill_rect
+global platform_log_error
 global platform_time_ns
 global platform_sleep_ns
 
 section .rodata
 error_format:              db "%s failed: %s", 0
+message_format:            db "%s", 0
 ctx_init:                  db "SDL_Init", 0
 ctx_create_window:         db "SDL_CreateWindow", 0
 ctx_create_renderer:       db "SDL_CreateRenderer", 0
@@ -406,6 +408,21 @@ set_draw_color:
     ; bool SDL_SetRenderDrawColor(SDL_Renderer *renderer, Uint8 r, Uint8 g, Uint8 b, Uint8 a)
     mov rdi, [renderer]
     call SDL_SetRenderDrawColor wrt ..plt
+
+    pop rbp
+    ret
+
+; void platform_log_error(const char *message)
+platform_log_error:
+    push rbp
+    mov rbp, rsp
+
+    ; void SDL_LogError(int category, const char *fmt, ...)
+    mov rdx, rdi
+    mov edi, SDL_LOG_CATEGORY_APPLICATION
+    lea rsi, [message_format]
+    xor eax, eax
+    call SDL_LogError wrt ..plt
 
     pop rbp
     ret

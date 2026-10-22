@@ -1,6 +1,8 @@
 default rel
 
 %include "platform.inc"
+%include "ecs.inc"
+%include "components.inc"
 
 WINDOW_WIDTH      equ 960
 WINDOW_HEIGHT     equ 540
@@ -14,6 +16,8 @@ GROUND_COLOR      equ 0x2d4a2bff
 STEP_NS           equ 16666667
 FRAME_NS          equ 16666667
 MAX_FRAME_TIME_NS equ 250000000
+
+ECS_MEMORY_SIZE   equ ECS_COMPONENT_MEMORY(Position_size) + ECS_COMPONENT_MEMORY(Velocity_size) + ECS_COMPONENT_MEMORY(0) + ECS_COMPONENT_MEMORY(Shape_size)
 
 SQUARE_SIZE       equ 12
 SQUARE_COLOR      equ 0xf0d040ff
@@ -30,17 +34,31 @@ extern platform_time_ns
 extern platform_sleep_ns
 extern platform_key_down
 extern ecs_init
+extern ecs_register
+extern platform_log_error
 
 global _start
 
 section .rodata
-window_title: db "kingdomlike", 0
+window_title:       db "kingdomlike", 0
+registration_error: db "Failed to register the game's components", 0
 align 4
+component_sizes:
+    dd Position_size
+    dd Velocity_size
+    dd 0
+    dd Shape_size
+component_sizes_end:
+
+times (component_sizes_end - component_sizes) - COMPONENT_COUNT * 4 db 0
+times COMPONENT_COUNT * 4 - (component_sizes_end - component_sizes) db 0
+
 step_seconds: dd 0.016666667
 square_speed: dd 64.0
 
 section .bss
 alignb 8
+ecs_memory:    resb ECS_MEMORY_SIZE
 previous_time: resq 1
 accumulator:   resq 1
 event:         resb PlatformEvent_size
@@ -71,9 +89,21 @@ _start:
     jz .shutdown
 
     ; void ecs_init(void *memory, u64 size)
-    xor edi, edi
-    xor esi, esi
+    lea rdi, [ecs_memory]
+    mov rsi, ECS_MEMORY_SIZE
     call ecs_init
+
+    ; bool register_components(void)
+    call register_components
+    test al, al
+    jnz .registered
+
+    ; void platform_log_error(const char *message)
+    lea rdi, [registration_error]
+    call platform_log_error
+    jmp .shutdown
+
+.registered:
 
     ; u64 platform_time_ns(void)
     call platform_time_ns
@@ -162,6 +192,41 @@ _start:
     ; noreturn void platform_exit(i32 status)
     mov edi, ebx
     call platform_exit
+
+; bool register_components(void)
+;   rbx = component
+register_components:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 8
+
+    xor ebx, ebx
+
+.component:
+    ; bool ecs_register(u32 component, u32 size)
+    mov edi, ebx
+    lea rcx, [component_sizes]
+    mov esi, [rcx + rbx*4]
+    call ecs_register
+    test al, al
+    jz .fail
+
+    inc ebx
+    cmp ebx, COMPONENT_COUNT
+    jb .component
+
+    mov eax, 1
+    jmp .exit
+
+.fail:
+    xor eax, eax
+
+.exit:
+    add rsp, 8
+    pop rbx
+    pop rbp
+    ret
 
 ; void update(void)
 ;   rbx = right held, r12 = left held
