@@ -62,7 +62,7 @@ system_movement:
     addss xmm0, [rax + Position.x]
     xorps xmm1, xmm1
     maxss xmm0, xmm1
-    mov ecx, LOGICAL_WIDTH
+    mov ecx, WORLD_WIDTH
     cvtsi2ss xmm1, ecx
     minss xmm0, xmm1
     movss [rax + Position.x], xmm0

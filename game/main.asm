@@ -16,7 +16,7 @@ MAX_FRAME_TIME_NS   equ 250000000
 
 ECS_MEMORY_SIZE     equ ECS_COMPONENT_MEMORY(Position_size) + ECS_COMPONENT_MEMORY(Velocity_size) + ECS_COMPONENT_MEMORY(0) + ECS_COMPONENT_MEMORY(Shape_size)
 
-MONARCH_START_X_F32 equ __?float32?__(160.0)
+MONARCH_START_X_F32 equ __?float32?__(800.0)
 
 extern platform_init
 extern platform_shutdown
@@ -35,6 +35,8 @@ extern spawn_monarch
 extern system_monarch_input
 extern system_movement
 extern system_render
+extern spawn_world
+extern camera_update
 
 global _start
 
@@ -102,6 +104,9 @@ _start:
     mov eax, MONARCH_START_X_F32
     movd xmm0, eax
     call spawn_monarch
+
+    ; void spawn_world(void)
+    call spawn_world
 
     ; u64 platform_time_ns(void)
     call platform_time_ns
@@ -244,6 +249,9 @@ update:
 render:
     push rbp
     mov rbp, rsp
+
+    ; void camera_update(void)
+    call camera_update
 
     ; void platform_fill_rect(float x, float y, float w, float h, u32 color)
     xor eax, eax

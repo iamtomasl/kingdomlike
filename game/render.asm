@@ -7,6 +7,7 @@ extern ecs_get
 extern ecs_view_init
 extern ecs_view_next
 extern platform_fill_rect
+extern camera_x
 
 global system_render
 
@@ -54,13 +55,14 @@ system_render:
     mov esi, COMPONENT_POSITION
     call ecs_get
 
-    ; the position is the bottom center of the shape
+    ; the position is the bottom center of the shape, in world units
     movss xmm2, [r12 + Shape.width]
     movss xmm3, [r12 + Shape.height]
     movaps xmm4, xmm2
     mulss xmm4, [half]
     movss xmm0, [rax + Position.x]
     subss xmm0, xmm4
+    subss xmm0, [camera_x]
     movss xmm1, [rax + Position.y]
     subss xmm1, xmm3
 
