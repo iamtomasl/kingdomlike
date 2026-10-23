@@ -31,6 +31,8 @@ extern platform_sleep_ns
 extern ecs_init
 extern ecs_register
 extern platform_log_error
+extern platform_load_texture
+extern platform_destroy_texture
 extern spawn_monarch
 extern system_monarch_input
 extern system_movement
@@ -43,6 +45,7 @@ global _start
 section .rodata
 window_title:       db "kingdomlike", 0
 registration_error: db "Failed to register the game's components", 0
+sprites_path:       db "assets/sprites.png", 0
 align 4
 component_sizes:
     dd Position_size
@@ -57,6 +60,7 @@ times COMPONENT_COUNT * 4 - (component_sizes_end - component_sizes) db 0
 section .bss
 alignb 8
 ecs_memory:    resb ECS_MEMORY_SIZE
+sprite_sheet:  resq 1
 previous_time: resq 1
 accumulator:   resq 1
 event:         resb PlatformEvent_size
@@ -100,6 +104,13 @@ _start:
     jmp .shutdown
 
 .registered:
+    ; void *platform_load_texture(const char *path)
+    lea rdi, [sprites_path]
+    call platform_load_texture
+    test rax, rax
+    jz .shutdown
+    mov [sprite_sheet], rax
+    
     ; Entity spawn_monarch(f32 x)
     mov eax, MONARCH_START_X_F32
     movd xmm0, eax
@@ -189,6 +200,10 @@ _start:
     xor ebx, ebx
 
 .shutdown:
+    ; void platform_destroy_texture(void *texture)
+    mov rdi, [sprite_sheet]
+    call platform_destroy_texture
+    
     ; void platform_shutdown(void)
     call platform_shutdown
     

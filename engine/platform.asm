@@ -6,6 +6,8 @@ SYS_EXIT_GROUP                  equ 231
 SDL_INIT_VIDEO                  equ 0x00000020
 SDL_LOG_CATEGORY_APPLICATION    equ 0
 SDL_LOGICAL_PRESENTATION_INTEGER_SCALE equ 4
+SDL_SCALEMODE_NEAREST           equ 0
+SDL_BLENDMODE_BLEND             equ 0x00000001
 SDL_EVENT_QUIT                  equ 0x100
 SDL_EVENT_KEY_DOWN              equ 0x300
 SDL_EVENT_KEY_UP                equ 0x301
@@ -59,6 +61,10 @@ extern SDL_RenderPresent
 extern SDL_RenderFillRect
 extern SDL_PollEvent
 extern SDL_GetKeyboardState
+extern SDL_DestroyTexture
+extern SDL_SetTextureScaleMode
+extern SDL_SetTextureBlendMode
+extern IMG_LoadTexture
 extern SDL_GetTicksNS
 extern SDL_DelayPrecise
 
@@ -72,6 +78,8 @@ global platform_poll_event
 global platform_key_down
 global platform_fill_rect
 global platform_log_error
+global platform_load_texture
+global platform_destroy_texture
 global platform_time_ns
 global platform_sleep_ns
 
@@ -83,6 +91,9 @@ ctx_create_window:         db "SDL_CreateWindow", 0
 ctx_create_renderer:       db "SDL_CreateRenderer", 0
 ctx_set_render_vsync:      db "SDL_SetRenderVSync", 0
 ctx_set_logical:           db "SDL_SetRenderLogicalPresentation", 0
+ctx_load_texture:          db "IMG_LoadTexture", 0
+ctx_set_scale_mode:        db "SDL_SetTextureScaleMode", 0
+ctx_set_blend_mode:        db "SDL_SetTextureBlendMode", 0
 ctx_set_render_draw_color: db "SDL_SetRenderDrawColor", 0
 ctx_render_clear:          db "SDL_RenderClear", 0
 ctx_render_present:        db "SDL_RenderPresent", 0
@@ -410,6 +421,74 @@ set_draw_color:
     call SDL_SetRenderDrawColor wrt ..plt
 
     pop rbp
+    ret
+
+; void *platform_load_texture(const char *path)
+;   rbx = texture
+platform_load_texture:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 8
+
+    ; SDL_Texture *IMG_LoadTexture(SDL_Renderer *renderer, const char *file)
+    mov rsi, rdi
+    mov rdi, [renderer]
+    call IMG_LoadTexture wrt ..plt
+    lea rdi, [ctx_load_texture]
+    test rax, rax
+    jz .fail
+    mov rbx, rax
+
+    ; bool SDL_SetTextureScaleMode(SDL_Texture *texture, SDL_ScaleMode scaleMode)
+    mov rdi, rbx
+    mov esi, SDL_SCALEMODE_NEAREST
+    call SDL_SetTextureScaleMode wrt ..plt
+    lea rdi, [ctx_set_scale_mode]
+    test al, al
+    jz .fail_destroy
+
+    ; bool SDL_SetTextureBlendMode(SDL_Texture *texture, SDL_BlendMode blendMode)
+    mov rdi, rbx
+    mov esi, SDL_BLENDMODE_BLEND
+    call SDL_SetTextureBlendMode wrt ..plt
+    lea rdi, [ctx_set_blend_mode]
+    test al, al
+    jz .fail_destroy
+
+    mov rax, rbx
+    jmp .exit
+
+.fail_destroy:
+    ; void log_sdl_error(const char *context)
+    call log_sdl_error
+
+    ; void SDL_DestroyTexture(SDL_Texture *texture)
+    mov rdi, rbx
+    call SDL_DestroyTexture wrt ..plt
+    xor eax, eax
+    jmp .exit
+
+.fail:
+    ; void log_sdl_error(const char *context)
+    call log_sdl_error
+    xor eax, eax
+
+.exit:
+    add rsp, 8
+    pop rbx
+    pop rbp
+    ret
+
+; void platform_destroy_texture(void *texture)
+platform_destroy_texture:
+    test rdi, rdi
+    jz .exit
+
+    ; void SDL_DestroyTexture(SDL_Texture *texture)
+    jmp SDL_DestroyTexture wrt ..plt
+
+.exit:
     ret
 
 ; void platform_log_error(const char *message)

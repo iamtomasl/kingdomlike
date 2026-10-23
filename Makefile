@@ -9,7 +9,7 @@ LD          := ld
 AR          := ar
 ASFLAGS     := -f elf64 -g -F dwarf -w+all -w-reloc-rel-dword
 LDFLAGS     := -pie -dynamic-linker /lib64/ld-linux-x86-64.so.2 -z noexecstack -z relro -z now
-LDLIBS      := -lSDL3
+LDLIBS      := -lSDL3 -lSDL3_image
 
 ENGINE_SRCS := $(wildcard $(ENGINE_DIR)/*.asm)
 ENGINE_OBJS := $(patsubst $(ENGINE_DIR)/%.asm,$(BUILD_DIR)/engine/%.o,$(ENGINE_SRCS))
