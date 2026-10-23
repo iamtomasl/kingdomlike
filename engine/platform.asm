@@ -81,7 +81,7 @@ global platform_fill_rect
 global platform_log_error
 global platform_load_texture
 global platform_destroy_texture
-global platform_render_texture
+global platform_draw_texture
 global platform_time_ns
 global platform_sleep_ns
 

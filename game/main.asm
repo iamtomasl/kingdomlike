@@ -9,7 +9,6 @@ WINDOW_WIDTH        equ 960
 WINDOW_HEIGHT       equ 540
 PLATFORM_FLAGS      equ 0
 SKY_COLOR           equ 0x1c2a44ff
-GROUND_COLOR        equ 0x2d4a2bff
 
 FRAME_NS            equ 16666667
 MAX_FRAME_TIME_NS   equ 250000000
@@ -25,7 +24,6 @@ extern platform_exit
 extern platform_poll_event
 extern platform_begin_render
 extern platform_end_render
-extern platform_fill_rect
 extern platform_time_ns
 extern platform_sleep_ns
 extern ecs_init
@@ -37,6 +35,7 @@ extern spawn_monarch
 extern system_monarch_input
 extern system_movement
 extern system_render
+extern render_ground
 extern spawn_world
 extern camera_update
 
@@ -268,17 +267,9 @@ render:
     ; void camera_update(void)
     call camera_update
 
-    ; void platform_fill_rect(float x, float y, float w, float h, u32 color)
-    xor eax, eax
-    cvtsi2ss xmm0, eax
-    mov eax, GROUND_Y
-    cvtsi2ss xmm1, eax
-    mov eax, LOGICAL_WIDTH
-    cvtsi2ss xmm2, eax
-    mov eax, LOGICAL_HEIGHT - GROUND_Y
-    cvtsi2ss xmm3, eax
-    mov edi, GROUND_COLOR
-    call platform_fill_rect
+    ; void render_ground(void *sheet)
+    mov rdi, [sprite_sheet]
+    call render_ground
 
     ; void system_render(void)
     call system_render
