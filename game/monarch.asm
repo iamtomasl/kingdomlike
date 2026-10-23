@@ -4,11 +4,9 @@ default rel
 %include "platform.inc"
 %include "game.inc"
 %include "components.inc"
+%include "animations.inc"
 
 MONARCH_SPEED_F32   equ __?float32?__(48.0)
-MONARCH_WIDTH_F32   equ __?float32?__(10.0)
-MONARCH_HEIGHT_F32  equ __?float32?__(16.0)
-MONARCH_COLOR       equ 0xf0d040ff
 
 extern ecs_create
 extern ecs_add
@@ -61,11 +59,10 @@ spawn_monarch:
 
     ; void *ecs_add(Entity e, u32 component)
     mov edi, ebx
-    mov esi, COMPONENT_SHAPE
+    mov esi, COMPONENT_SPRITE
     call ecs_add
-    mov dword [rax + Shape.color], MONARCH_COLOR
-    mov dword [rax + Shape.width], MONARCH_WIDTH_F32
-    mov dword [rax + Shape.height], MONARCH_HEIGHT_F32
+    mov dword [rax + Sprite.animation], ANIM_MONARCH_IDLE
+    mov byte [rax + Sprite.layer], LAYER_UNITS
     
 .exit:
     mov eax, ebx

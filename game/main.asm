@@ -13,7 +13,7 @@ SKY_COLOR           equ 0x1c2a44ff
 FRAME_NS            equ 16666667
 MAX_FRAME_TIME_NS   equ 250000000
 
-ECS_MEMORY_SIZE     equ ECS_COMPONENT_MEMORY(Position_size) + ECS_COMPONENT_MEMORY(Velocity_size) + ECS_COMPONENT_MEMORY(0) + ECS_COMPONENT_MEMORY(Shape_size)
+ECS_MEMORY_SIZE     equ ECS_COMPONENT_MEMORY(Position_size) + ECS_COMPONENT_MEMORY(Velocity_size) + ECS_COMPONENT_MEMORY(0) + ECS_COMPONENT_MEMORY(Sprite_size)
 
 MONARCH_START_X_F32 equ __?float32?__(800.0)
 
@@ -50,7 +50,7 @@ component_sizes:
     dd Position_size
     dd Velocity_size
     dd 0
-    dd Shape_size
+    dd Sprite_size
 component_sizes_end:
 
 times (component_sizes_end - component_sizes) - COMPONENT_COUNT * 4 db 0
@@ -271,7 +271,8 @@ render:
     mov rdi, [sprite_sheet]
     call render_ground
 
-    ; void system_render(void)
+    ; void system_render(void *sheet)
+    mov rdi, [sprite_sheet]
     call system_render
 
     pop rbp
