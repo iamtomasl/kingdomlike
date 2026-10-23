@@ -2,6 +2,7 @@
 %define PLATFORM_INC
 
 PLATFORM_VSYNC          equ 1 << 0
+PLATFORM_FLIP_X         equ 1 << 0
 
 PLATFORM_EVENT_QUIT     equ 1
 PLATFORM_EVENT_KEY_DOWN equ 2
@@ -21,6 +22,14 @@ struc PlatformEvent
     .key:           resd 1
     .repeat:        resb 1
     .padding:       resb 3
+endstruc
+
+; struct PlatformRect { f32 x; f32 y; f32 w; f32 h; }
+struc PlatformRect
+    .x:             resd 1
+    .y:             resd 1
+    .w:             resd 1
+    .h:             resd 1
 endstruc
 
 %endif

@@ -65,6 +65,7 @@ extern SDL_DestroyTexture
 extern SDL_SetTextureScaleMode
 extern SDL_SetTextureBlendMode
 extern IMG_LoadTexture
+extern SDL_RenderTextureRotated
 extern SDL_GetTicksNS
 extern SDL_DelayPrecise
 
@@ -80,6 +81,7 @@ global platform_fill_rect
 global platform_log_error
 global platform_load_texture
 global platform_destroy_texture
+global platform_render_texture
 global platform_time_ns
 global platform_sleep_ns
 
@@ -490,6 +492,25 @@ platform_destroy_texture:
 
 .exit:
     ret
+
+; void platform_draw_texture(void *texture, const PlatformRect *source,
+;                            const PlatformRect *destionation, u32 flags)
+platform_draw_texture:
+    ; shift every argument one register to the right, last one first;
+    ; PLATFORM_FLIP_X has the value of SDL_FLIP_HORIZONTAL
+    mov r9d, ecx
+    and r9d, PLATFORM_FLIP_X
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov rdi, [renderer]
+    xor r8d, r8d
+    xorps xmm0, xmm0
+
+    ; bool SDL_RenderTextureRotated(SDL_Renderer *renderer, SDL_Texture *texture,
+    ;                               const SDL_FRect *srcrect, const SDL_FRect *dstrect,
+    ;                               double angle, const SDL_FPoint *center, SDL_FlipMode flip)
+    jmp SDL_RenderTextureRotated wrt ..plt
 
 ; void platform_log_error(const char *message)
 platform_log_error:
